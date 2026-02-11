@@ -4,7 +4,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from langchain_community.vectorstores import Chroma
-from langchain_community.document_loaders import UnstructuredFileLoader
+from langchain_community.document_loaders import UnstructuredFileLoader, PyPDFLoader
 from langchain_text_splitters import CharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_groq import ChatGroq
@@ -14,6 +14,22 @@ import streamlit as st
 
 # Load environment variables from .env file
 load_dotenv()
+
+# Validate API key is set
+if not os.getenv("GROQ_API_KEY") or os.getenv("GROQ_API_KEY") == "gsk_your_real_key_here":
+    st.error("⚠️ **API Key Error**: Please set your GROQ_API_KEY in the .env file!")
+    st.info("""
+    **To fix this:**
+    1. Open the `.env` file in your project root
+    2. Replace `gsk_your_real_key_here` with your actual Groq API key
+    3. Get your API key from: https://console.groq.com/
+    4. Restart the Streamlit app
+    """)
+    st.stop()
+
+# Disable graphics/display for unstructured library to avoid libGL errors
+os.environ["DISPLAY"] = ""
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 # --------------------
 # CONFIG
@@ -36,9 +52,15 @@ embedding = load_embeddings()
 # --------------------
 @st.cache_resource
 def load_llm():
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key or api_key == "gsk_your_real_key_here":
+        st.error("⚠️ **API Key Error**: GROQ_API_KEY is not set or is invalid!")
+        st.stop()
+    
     return ChatGroq(
         model="llama-3.3-70b-versatile",
-        temperature=0.0, 
+        temperature=0.0,
+        groq_api_key=api_key,  # Explicitly pass API key
     )
 
 llm = load_llm()
@@ -136,9 +158,16 @@ def process_and_add_pdf(uploaded_file, clear_existing=False):
             tmp_file.write(uploaded_file.getvalue())
             tmp_path = tmp_file.name
         
-        # Load PDF
-        loader = UnstructuredFileLoader(tmp_path)
-        documents = loader.load()
+        # Load PDF - Try PyPDFLoader first (more reliable, no graphics dependencies)
+        # Fallback to UnstructuredFileLoader if needed
+        try:
+            loader = PyPDFLoader(tmp_path)
+            documents = loader.load()
+        except Exception as e:
+            # Fallback to UnstructuredFileLoader if PyPDFLoader fails
+            st.warning(f"PyPDFLoader failed, trying UnstructuredFileLoader: {str(e)}")
+            loader = UnstructuredFileLoader(tmp_path)
+            documents = loader.load()
         
         # Add metadata
         for doc in documents:

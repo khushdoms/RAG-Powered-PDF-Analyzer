@@ -1,3 +1,4 @@
+python-dotenv
 langchain-community
 langchain-text-splitters
 langchain-huggingface
@@ -6,6 +7,7 @@ langchain-chroma
 langchain-groq
 langchain-classic
 sentence-transformers
+pypdf
 unstructured
 unstructured[pdf]
 nltk
